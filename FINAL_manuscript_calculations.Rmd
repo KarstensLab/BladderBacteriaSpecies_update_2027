@@ -1,0 +1,1146 @@
+---
+title: "Taxonomy Update Manuscript"
+author: "Lisa Karstens PhD, Benjamin Lamp, Juliette Kudrick"
+date: "`r Sys.Date()`"
+output: 
+  html_document:
+    toc: TRUE
+    toc_float: TRUE
+    theme: journal
+    highlight: kate
+    code_folding: hide
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Purpose
+
+This script contains all of the code used to calculate the final statistics 
+included in **Advances in 16S Taxonomic Classification: Impacts on Species-Level Resolution of Female Bladder Microbiota** (currently available on [biorxiv](https://www.biorxiv.org/content/10.64898/2026.10.16.759675v1.full)).
+
+This project builds off of previous assessments of taxonomy classification 
+scheme effectiveness, summarized in [Hoffman et al 2021](https://journals.asm.org/doi/10.1128/msystems.00518-21).
+
+Work was initially completed by Benjamin Lamp between 2024 - 2025. Work was 
+independently reproduced and validated by Juliette Kudrick in 2026.
+
+# Prep 
+
+## Load Libraries
+
+```{r loadLibraries}
+
+rm(list = ls())
+
+library(here)
+library(lubridate)
+library(knitr)
+library(kableExtra)
+library(tidyverse)
+library(gt)
+
+```
+
+## Load Updated Data
+
+Below, we load the functions Benjamin Lamp wrote and the results that he obtained from
+running the 78 target sequences through various taxonomic classification schemes.
+
+```{r loadUpdatedWork}
+
+# define workspace name
+taxonomy_workspace <- "processed_taxtables_2025.01.RData"
+metric_fn <- "metric_functions.Rdata"
+
+# load the workspace
+load(here("data", taxonomy_workspace))
+load(here("functions", metric_fn))
+
+
+```
+
+## Load Data from Hoffman et al (2021) 
+
+Next, we load the results from Hoffman et al's evaluation. These results looked 
+at the older versions of Greengenes, NCBI, and SILVA.
+
+**Note:** To see all of the code associated with Hoffman et al 2021, please 
+click [here](https://github.com/KarstensLab/BladderBacteriaSpecies).
+
+```{r}
+
+all_species_16s <- readRDS(here("data", 
+                                "all_species_16s_evaluation_2020-06-03-16-28.rds")) %>%
+  filter(confidence == 0.002) %>%
+  mutate(region_type = ifelse(grepl("-", region) == TRUE,
+                              "Spanning",
+                              "Single"))
+
+```
+
+## Compute Metrics for Updated Data
+
+Here, we repeat Benjamin Lamp's work computing results for his data. This is to 
+create a data frame for visualization, and to verify that his work can be 
+reproduced.
+
+```{r}
+
+## greengenes 2 (2022)
+gg2_2022_blca_met <- lapply(gg2_2022.10_blca_taxa_list_processed[names(gg2_2022.10_blca_taxa_list_processed) != "V4_ref_V4"], calculate_metrics)
+
+gg2_2022_nb_met <- lapply(gg2_2022.10_naiveB_taxa_list_processed[names(gg2_2022.10_naiveB_taxa_list_processed) != "V4_ref_V4"], calculate_metrics)
+
+## greengenes 2024
+gg2_2024_nb_met <- lapply(gg2_2024.09_naiveB_taxa_list_processed[names(gg2_2024.09_naiveB_taxa_list_processed) != "V4_ref_V4"], calculate_metrics)
+
+gg2_2024_blca_met <- lapply(gg2_2024.09_blca_taxa_list_processed[names(gg2_2024.09_blca_taxa_list_processed) != "V4_ref_V4"], calculate_metrics)
+
+## NCBI 
+ncbi_blca_met <- lapply(ncbi_blca_taxa_list_processed, calculate_metrics)
+
+ncbi_nb_met <- lapply(ncbi_naiveB_taxa_list_processed, calculate_metrics)
+
+## SILVA 1
+silva_.1_blca_met <- lapply(silva_138.1_blca_taxa_list_processed, calculate_metrics)
+
+silva_.1_nb_met <-lapply(silva_138.1_naiveB_taxa_list_processed, calculate_metrics)
+
+## SILVA 2
+silva_.2_blca_met <- lapply(silva_138.2_blca_taxa_list_processed, calculate_metrics)
+
+silva_.2_nb_met <- lapply(silva_138.2_naiveB_taxa_list_processed, calculate_metrics)
+
+```
+
+# New Functions
+
+## create_res_df()
+
+This _new_ function will create a results `data.frame` for a provided *_met object.
+These objects can then be merged into a single results data.frame for the
+updated results.
+
+```{r}
+
+create_res_df <- function(met, db, method){
+  
+  ## initialize a data frame
+  res_df <- data.frame(t(met[[1]]))
+  colnames(res_df) <- names(met[[1]])
+  res_df$region <- names(met)[1]
+  
+  
+  for(i in 2:length(met)){
+  
+    res_i <- data.frame(t(met[[i]]))
+    colnames(res_i) <- names(met[[i]])
+    res_i$region <- names(met)[i]
+    
+    res_df <- res_df %>% bind_rows(., res_i)
+  }
+  
+  ## add database and method columns
+  res_df$database <- db
+  res_df$method <- method
+  
+  return(res_df)
+}
+
+
+```
+
+
+# Re-run Benjamin Lamp's Analysis 
+
+Below, we re-run code created by Benjamin Lamp during his updated assessment of 
+taxonomy classification schemes. Our primary goal is to ensure that all work
+reported in the update paper is reproducible.
+
+```{r}
+
+## gg2 2022
+gg2_2022_blca_res <- create_res_df(gg2_2022_blca_met, "gg2_2022", "BLCA")
+gg2_2022_nb_res <- create_res_df(gg2_2022_nb_met, "gg2_2022", "NB")
+
+##gg2 2024
+gg2_2024_blca_res <- create_res_df(gg2_2024_blca_met, "gg2_2024", "BLCA")
+gg2_2024_nb_res <- create_res_df(gg2_2024_nb_met, "gg2_2024", "NB")
+
+## NCBI
+ncbi_blca_res <- create_res_df(ncbi_blca_met, "ncbi", "BLCA")
+ncbi_nb_res <- create_res_df(ncbi_nb_met, "ncbi", "NB")
+
+## silva 1
+silva_.1_blca_res <- create_res_df(silva_.1_blca_met, "silva_.1", "BLCA")
+silva_.1_nb_res <- create_res_df(silva_.1_nb_met, "silva_.1", "NB")
+
+## silva 2
+silva_.2_blca_res <- create_res_df(silva_.2_blca_met, "silva_.2", "BLCA")
+silva_.2_nb_res <- create_res_df(silva_.2_nb_met, "silva_.2", "NB")
+
+## bind results into a single data frame
+full_results_df <- gg2_2022_blca_res %>%
+   bind_rows(., gg2_2022_nb_res) %>%
+  bind_rows(., gg2_2024_blca_res) %>%
+  bind_rows(., gg2_2024_nb_res) %>%
+  bind_rows(., ncbi_blca_res) %>%
+  bind_rows(., ncbi_nb_res) %>%
+  bind_rows(., silva_.1_blca_res) %>%
+  bind_rows(., silva_.1_nb_res) %>%
+  bind_rows(., silva_.2_blca_res) %>%
+  bind_rows(., silva_.2_nb_res)
+
+## add spanning column per Lisa's specifications
+full_results_df <- full_results_df %>%
+  mutate(region_type = ifelse(grepl("-", region) == TRUE,
+                              "Spanning",
+                              "Single")) %>%
+  mutate(region_type = ifelse(region == "Full_Length",
+                              "Full", 
+                              region_type)) %>%
+  # make sure that the f-measure variable of interest is a numeric
+  mutate(both_fmeasure = as.numeric(both_fmeasure),
+         genus_fmeasure = as.numeric(genus_fmeasure),
+         species_fmeasure = as.numeric(species_fmeasure))
+
+```
+
+# Combine Updated Data with Hoffman et al 2021 Output
+
+Below, we merge the Hoffman et al results with the Lamp results. This creates
+a single data grapme we can use to verify results and generate a new 
+visualization.
+
+```{r}
+
+lamp_df <- full_results_df %>%
+  select(species_fmeasure, region, database, method, region_type) %>%
+  dplyr::rename("fmeasure" = "species_fmeasure")
+
+hoffman_df <- all_species_16s %>%
+  select(fmeasure, region, database, classifier, region_type) %>%
+  filter(region %in% c("V1-V3", "V3", "V3-V4", "V4", "V4-V6", "V6")) %>%
+  mutate(classifier = ifelse(classifier == "Naive Bayes", 
+                             "NB", 
+                             "BLCA")) %>%
+  dplyr::rename("method" = "classifier")
+
+lamp_df
+hoffman_df 
+
+old_and_new_df <- lamp_df %>%
+  bind_rows(., hoffman_df)
+```
+
+
+
+
+# Check that Both F-measure and Species-level F-measure are identical
+
+Before moving forward, we comfirm that `species_fmeasure` and `both_fmeasure`
+are identical. This will allow us more confidence in our downstream 
+calculations.
+
+```{r}
+
+ temp <- full_results_df %>%
+  filter(database != "gg2_2022") %>%
+  select(species_fmeasure, both_fmeasure)
+
+match <- identical(temp$species_fmeasure, temp$both_fmeasure)
+
+if(match){
+  cat("The two variables are identical!\n\n")
+}else{
+  cat("The two variables are NOT identical\n\n")
+}
+
+```
+
+# Calculating Statistics
+
+Below, we calculate all of the statistical findings included in the final 
+version of the taxonomy update manuscript.
+
+## Section 1: Database Improvement Over Time 
+
+### Greengenes Databases [Spanning Regions, BLCA]
+
+Below, we calculate the average F-measures associated with the two versions of 
+the Greengenes database, paired with Spanning region data and the BLCA 
+classifier.
+
+```{r}
+
+## species and genus f measure (new)
+obs1 <- full_results_df %>%
+  filter(database == "gg2_2024") %>%
+  filter(region_type == "Spanning") %>%
+  filter(method == "BLCA") %>%
+  pull(both_fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+cat("Mean F-Measure:", 
+    obs1, 
+    "\n\tRegion(s): Spanning\n\tDatabase: GG2 2024.09\n\tClassifier: BLCA")
+
+## 2013 mean f-measure
+obs2 <- hoffman_df %>%
+  filter(region_type == "Spanning", 
+         database == "Greengenes", 
+         method == "BLCA") %>%
+  pull(fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+cat("\n\nMean F-Measure:", 
+    obs2, 
+    "\n\tRegion(s): Spanning\n\tDatabase: Greengenes 2013\n\tClassifier: BLCA")
+
+## percentage increase
+inc <- round((obs1 - obs2)/obs2 * 100, 2)
+cat("\n\nThere was a", 
+    paste0(inc, "%"),
+    "increase in mean F-measure between Greengenes 2013 and GG2 2024.09.\n")
+```
+
+#### Confirm with Species Level F-Measure
+
+Here, we confirm that for the GG2 2024.09 database, the mean F-measure 
+calculation was accurate.
+
+For all confirmations, we simply using `stopifnot` to make sure any potential
+issues will cause the script to quit.
+
+```{r}
+
+test <- full_results_df %>%
+  filter(database == "gg2_2024") %>%
+  filter(region_type == "Spanning") %>%
+  filter(method == "BLCA") %>%
+  pull(species_fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+stopifnot(test == obs1)
+
+```
+
+### Greengenes [Single Regions, BLCA]
+
+Here, we repeat the above calculations, but this time looking at the combination
+of single region + BLCA classifier + Greengenes database. 
+
+```{r}
+
+cat("GREENGENES 2024\n")
+## species and genus f measure
+obs1 <- full_results_df %>%
+  filter(database == "gg2_2024") %>%
+  filter(region_type == "Single") %>%
+  filter(method == "BLCA") %>%
+  pull(both_fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+cat("Mean F-Measure:", 
+    obs1, 
+    "\n\tRegion(s): Single\n\tDatabase: GG2 2024.09\n\tClassifier: BLCA")
+
+cat("\n\nGREENGENES 2013\n")
+## species and genus f measure
+obs2 <- hoffman_df %>%
+  filter(database == "Greengenes") %>%
+  filter(region_type == "Single") %>%
+  filter(method == "BLCA") %>%
+  pull(fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+cat("Mean F-Measure:", 
+    obs2, 
+    "\n\tRegion(s): Single\n\tDatabase: Greengenes 2013\n\tClassifier: BLCA")
+
+```
+
+#### Confirm with Species Level F-Measure
+
+```{r}
+
+# species level
+test <- full_results_df %>%
+  filter(database == "gg2_2024") %>%
+  filter(region_type == "Single") %>%
+  filter(method == "BLCA") %>%
+  pull(species_fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+stopifnot(test == obs1)
+
+```
+
+### SILVA [Spanning Regions, BLCA]
+
+Next, we compare the results of using SILVA databases paired with the BLCA 
+classifier, for spanning regions.
+
+Finding 4: SILVA’s updates also enhanced performance: SILVA 138.2 achieved a mean F-measure of 0.543 for spanning regions with BLCA, a 40% improvement over SILVA 132 (0.388).
+
+```{r}
+
+cat("SILVA 138.2\n")
+## species and genus f measure
+obs1 <- full_results_df %>%
+  filter(database == "silva_.2") %>%
+  filter(region_type == "Spanning") %>%
+  filter(method == "BLCA") %>%
+  pull(both_fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+cat("Mean F-Measure:", 
+    obs1, 
+    "\n\tRegion(s): Spanning\n\tDatabase: SILVA 138.2\n\tClassifier: BLCA")
+
+cat("\nSILVA 132\n")
+## species and genus f measure
+obs2 <- hoffman_df %>%
+  filter(database == "Silva") %>%
+  filter(region_type == "Spanning") %>%
+  filter(method == "BLCA") %>%
+  pull(fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+cat("Mean F-Measure:", 
+    obs2, 
+    "\n\tRegion(s): Spanning\n\tDatabase: SILVA 132\n\tClassifier: BLCA")
+
+## percentage improvement
+inc <- round((obs1 - obs2)/obs2 * 100, 2)
+cat("\n\nThere was a", 
+    paste0(inc, "%"),
+    "increase in mean F-measure between SILVA 132 and SILVA 138.2\n")
+
+```
+
+#### Confirm with Species Level F-Measure
+
+```{r}
+
+test <- full_results_df %>%
+  filter(database == "silva_.2") %>%
+  filter(region_type == "Spanning") %>%
+  filter(method == "BLCA") %>%
+  pull(species_fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+stopifnot(test == obs1)
+```
+
+### NCBI [Full Length, BLCA]
+
+Below, we look at how well NCBI 2024 performed with full-length data. This 
+calculation does not have a comparison value because the full-length data was 
+only processed with the updated databases.
+
+
+Finding 5: The NCBI 2024 F-measure for full-length: 0.967 for BLCA, though single-region performance slightly declined compared to NCBI 2019 (0.626 vs. 0.680).
+
+```{r}
+
+cat("\nNCBI 2024 - Full Length\n")
+## species and genus f measure
+obs <- full_results_df %>%
+  filter(database == "ncbi") %>%
+  filter(region_type == "Full") %>%
+  filter(method == "BLCA") %>%
+  pull(both_fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+cat("Mean F-Measure:", 
+    obs, 
+    "\n\tRegion(s): Full Length\n\tDatabase: NCBI 2024\n\tClassifier: BLCA")
+
+```
+#### Confirm with Species Level F-Measure
+
+```{r}
+
+test <- full_results_df %>%
+  filter(database == "ncbi") %>%
+  filter(region_type == "Full") %>%
+  filter(method == "BLCA") %>%
+  pull(species_fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+stopifnot(test == obs)
+
+```
+
+### NCBI [Single Region, BLCA]
+
+Next, we compare NCBI performance on single regions with the BLCA classifier.
+
+```{r}
+
+cat("\nNCBI 2024 - Single\n")
+## species and genus f measure
+obs1 <- full_results_df %>%
+  filter(database == "ncbi") %>%
+  filter(region_type == "Single") %>%
+  filter(method == "BLCA") %>%
+  pull(both_fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+cat("Mean F-Measure:", 
+    obs1, 
+    "\n\tRegion(s): Single\n\tDatabase: NCBI 2024\n\tClassifier: BLCA")
+
+
+cat("\n\nNCBI 2019\n")
+## species and genus f measure
+obs2 <- hoffman_df %>%
+  filter(database == "NCBI 16S") %>%
+  filter(region_type == "Single") %>%
+  filter(method == "BLCA") %>%
+  pull(fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+cat("Mean F-Measure:", 
+    obs2, 
+    "\n\tRegion(s): Single\n\tDatabase: NCBI 2019\n\tClassifier: BLCA")
+
+```
+
+#### Confirm with Species Level F-Measure
+
+```{r}
+
+test <- full_results_df %>%
+  filter(database == "ncbi") %>%
+  filter(region_type == "Single") %>%
+  filter(method == "BLCA") %>%
+  pull(species_fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+stopifnot(test == obs1)
+
+```
+
+### NCBI [Spanning Regions, BLCA]
+
+```{r}
+
+cat("\n\nNCBI 2024\n")
+obs1 <- full_results_df %>%
+  filter(database == "ncbi") %>%
+  filter(region_type == "Spanning") %>%
+  filter(method == "BLCA") %>%
+  pull(both_fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+cat("Mean F-Measure:", 
+    obs1, 
+    "\n\tRegion(s): Spanning\n\tDatabase: NCBI 2024\n\tClassifier: BLCA")
+
+
+cat("\n\nNCBI 2019\n")
+## species and genus f measure
+obs2 <- hoffman_df %>%
+  filter(database == "NCBI 16S") %>%
+  filter(region_type == "Spanning") %>%
+  filter(method == "BLCA") %>%
+  pull(fmeasure) %>%
+  mean() %>%
+  round(., 3)
+
+cat("Mean F-Measure:", 
+    obs2, 
+    "\n\tRegion(s): Spanning\n\tDatabase: NCBI 2019\n\tClassifier: BLCA")
+
+```
+
+#### Confirm with Species Level F-Measure
+
+```{r}
+
+full_results_df %>%
+  filter(region_type == "Spanning") %>%
+  filter(database == "ncbi") %>%
+  group_by(method) %>%
+  summarize(mean_fm = mean(species_fmeasure))   
+
+```
+
+
+
+## Section 2: Variable Regions and Classifier Performance [New Databases]
+
+After looking into how individual database updates influenced classification
+performance, we move to investigating the performance of different variable 
+regions, with the updated databases.
+
+### Range of Mean F-Measures [Spanning v. Single Regions, Updated Databases]
+
+**NOTE:** We remove SILVA 138.1 and GG2 2022 from this analysis because the results for those databases are not included in the manuscript.
+
+```{r}
+
+spanning_mean_fm <- full_results_df %>%
+  filter(region_type == "Spanning") %>%
+  filter(!database %in% c("silva_.1", "gg2_2022")) %>%
+  mutate(schema = paste0(database, "_", method)) %>%
+  group_by(schema) %>%
+  summarize(mean_fm = mean(both_fmeasure)) %>%
+  arrange(desc(mean_fm))
+
+knitr::kable(spanning_mean_fm, caption = "Spanning Regions")
+
+single_mean_fm <- full_results_df %>%
+  filter(region_type == "Single") %>%
+  filter(!database %in% c("silva_.1", "gg2_2022")) %>%
+  mutate(schema = paste0(database, "_", method)) %>%
+  group_by(schema) %>%
+  summarize(mean_fm = mean(both_fmeasure)) %>%
+  arrange(desc(mean_fm)) 
+
+knitr::kable(single_mean_fm, caption = "Single Regions")
+```
+
+#### Confirm with Species Level F-Measure
+
+```{r}
+
+confirm_spanning <- full_results_df %>%
+  filter(region_type == "Spanning") %>%
+  filter(!database %in% c("silva_.1", "gg2_2022")) %>%
+  mutate(schema = paste0(database, "_", method)) %>%
+  group_by(schema) %>%
+  summarize(mean_fm = mean(species_fmeasure)) %>%
+  arrange(desc(mean_fm)) %>%
+  pull(mean_fm)
+
+stopifnot(identical(confirm_spanning, spanning_mean_fm$mean_fm))
+
+confirm_single <- full_results_df %>%
+  filter(region_type == "Single") %>%
+  filter(!database %in% c("silva_.1", "gg2_2022")) %>%
+  mutate(schema = paste0(database, "_", method)) %>%
+  group_by(schema) %>%
+  summarize(mean_fm = mean(species_fmeasure)) %>%
+  arrange(desc(mean_fm)) %>% 
+  pull(mean_fm)
+
+stopifnot(identical(confirm_single, single_mean_fm$mean_fm))
+
+```
+
+### Range of F-Measures [Full Length, Updated Databases] 
+
+```{r}
+
+full_len_mean_fm <- full_results_df %>%
+  filter(region_type == "Full") %>%
+  filter(!database %in% c("silva_.1", "gg2_2022")) %>%
+  mutate(schema = paste0(database, "_", method)) %>%
+  group_by(schema) %>%
+  summarize(fm = mean(both_fmeasure)) %>%
+  arrange(desc(fm))
+
+knitr::kable(full_len_mean_fm, caption = "Full Length")
+
+```
+
+#### Confirm with Species Level F-Measure
+
+```{r}
+
+confirm_full <- full_results_df %>%
+  filter(region_type == "Full") %>%
+  filter(!database %in% c("silva_.1", "gg2_2022")) %>%
+  mutate(schema = paste0(database, "_", method)) %>%
+  group_by(schema) %>%
+  summarize(fm = mean(species_fmeasure)) %>%
+  arrange(desc(fm)) %>%
+  pull(fm)
+
+stopifnot(identical(confirm_full, full_len_mean_fm$fm))
+
+```
+
+### Naive Bayes v. BLCA [Spanning Regions, SILVA 138.2]
+
+Here, we look at Naive Bayes v. BLCA, for spanning regions paired with the 
+updated SILVA database. 
+
+Finding 3: For example, for spanning regions, NB outperformed BLCA with Silva (mean F-measure 0.829 vs 0.696, respectively) 
+
+```{r}
+
+silva_spanning_df <- full_results_df %>%
+  filter(region_type == "Spanning") %>%
+  filter(database == "silva_.2") %>%
+  group_by(method) %>%
+  summarize(mean_fm = mean(both_fmeasure))
+
+
+knitr::kable(silva_spanning_df, caption = "Average F-Measure by Classifier (SILVA 138.2 DB)")
+
+```
+
+#### Confirm with Species Level F-Measure
+
+```{r}
+
+confirm_silva_spanning <- full_results_df %>%
+  filter(region_type == "Spanning") %>%
+  filter(database == "silva_.2") %>%
+  group_by(method) %>%
+  summarize(mean_fm = mean(species_fmeasure)) %>%
+  pull(mean_fm)
+
+stopifnot(identical(silva_spanning_df$mean_fm, confirm_silva_spanning))
+
+```
+
+### Naive Bayes v. BLCA [Spanning Regions, GG2 2024.09]
+
+Here, we repeat the above calculations, this time looking at the performance of
+the updated Greengenes database.
+
+Finding 4: Spanning regions, NB v. BLCA: Greengenes2 (0.786 vs 0.760)
+
+```{r}
+
+gg_spanning_df <- full_results_df %>%
+  filter(region_type == "Spanning") %>%
+  filter(database == "gg2_2024") %>%
+  group_by(method) %>%
+  summarize(mean_fm = mean(both_fmeasure)) 
+
+knitr::kable(gg_spanning_df, caption = "Average F-Measure by Classifier (GG2 2024.09 DB)")
+
+```
+
+#### Confirm with Species Level F-Measure
+
+```{r}
+
+confirm_gg_spanning <- full_results_df %>%
+  filter(region_type == "Spanning") %>%
+  filter(database == "gg2_2024") %>%
+  group_by(method) %>%
+  summarize(mean_fm = mean(species_fmeasure)) %>%
+  pull(mean_fm)
+
+stopifnot(identical(gg_spanning_df$mean_fm, confirm_gg_spanning))
+
+```
+
+### Naive Bayes v. BLCA [Spanning Regions, NCBI 2024]
+
+Finding 5: Spanning regions, NB v. BLCA: NCBI (0.878 vs. 0.866)
+
+Once again, we repeat the above calculations, but this time comparing the NCBI 
+2024 performance.
+
+```{r}
+
+ncbi_spanning_df <- full_results_df %>%
+  filter(region_type == "Spanning") %>%
+  filter(database == "ncbi") %>%
+  group_by(method) %>%
+  summarize(mean_fm = mean(both_fmeasure)) 
+
+knitr::kable(ncbi_spanning_df, caption = "Average F-Measure by Classifier (NCBI 2024 DB)")
+
+```
+
+#### Confirm with Species Level F-Measure
+
+```{r}
+
+confirm_ncbi_spanning <- full_results_df %>%
+  filter(region_type == "Spanning") %>%
+  filter(database == "ncbi") %>%
+  group_by(method) %>%
+  summarize(mean_fm = mean(species_fmeasure)) %>%
+  pull(mean_fm)
+
+stopifnot(identical(ncbi_spanning_df$mean_fm, confirm_ncbi_spanning))
+
+```
+
+## Section 3: Legacy vs. Current Databases
+
+### Mean F-Measures [Spanning Regions, Old Databases]
+
+```{r}
+
+## species and genus f measure
+hoffman_df %>%
+  filter(region_type == "Spanning") %>%
+  mutate(schema = paste0(database, "_", method)) %>%
+  group_by(schema) %>%
+  summarize(mean_fm = mean(fmeasure)) %>%
+  arrange(desc(mean_fm)) %>%
+  knitr::kable(., caption = "Average Spanning Region F-Measures by Classification Scheme (Old DBs)")
+  
+
+```
+
+# Manuscript Visuals 
+
+## Figure 1
+
+Below, we create Figure 1 for the manuscript.
+
+```{r fig.height = 4, fig.width=8}
+
+old_and_new_df %>%
+  filter(!database %in% c("gg2_2022", "silva_.1")) %>%
+  mutate(db = database) %>%
+  mutate(db = ifelse(db == "gg2_2024", 
+                     "GG2 2024.09", 
+                     db),
+         db = ifelse(db == "Greengenes", 
+                     "GG 2013",
+                     db),
+         db = ifelse(db == "ncbi", 
+                     "NCBI 2024",
+                     db),
+         db = ifelse(db == "NCBI 16S",
+                     "NCBI 2019", 
+                     db),
+         db = ifelse(db == "Silva", 
+                     "Silva 132", 
+                     db),
+         db = ifelse(db == "silva_.2",
+                     "Silva 138.2",
+                     db)) %>%
+  mutate(region = ifelse(region == "Full_Length",
+                         "Full", 
+                         region)) %>%
+  mutate(region = factor(region, 
+                         levels = c("Full", "V1-V3", "V3-V4",
+                                    "V4-V6", "V3", "V4", "V6"))) %>%
+  ggplot(aes(x = method, y = fmeasure, fill = region)) +
+  geom_point(pch = 21, color = "black", size = 3) +
+  facet_wrap(~db, nrow = 1) +
+  theme_bw() + 
+  theme(plot.title = element_text(face = "bold"),
+        legend.title = element_text(face = "bold"),
+        axis.title = element_text(face = "bold"),
+        strip.text = element_text(face = "bold"),
+        axis.text.x = element_text(angle = 45, vjust = 0.5)) +
+  scale_y_continuous(limits = c(0, 1)) +
+  scale_fill_manual(values = c("Full" = "#F09163",
+                                "V3" = "#7D3560",
+                                "V4" = "#CC79A7",
+                                "V6" = "#EFB6D6",
+                                "V1-V3" = "#098BD9",
+                                "V3-V4" = "#7DCCFF",
+                                "V4-V6" = "#E7F4FF"))+
+  labs(title = "Species F-Measure",
+       x = "Classification Algorithm", 
+       y = "F-Measure",
+       fill = "16S Region",
+       caption = "Full Length Sequences Were Only Tested with New Databases.")
+
+```
+
+## Table 1
+
+Next, we generate Table 1 for the manuscript 
+
+```{r}
+
+## create a key that will allow for cleaner db names in the final table
+db_key <- data.frame(database = c("gg2_2024", "ncbi", "silva_.2"),
+                     clean_db = c("GG2 2024.09", "NCBI 2024", "SILVA 138.2"))
+
+##################################################################### BLCA
+
+blca_full <- full_results_df %>%
+  filter(method == "BLCA",
+         region_type == "Full",
+         !database %in% c("gg2_2022", "silva_.1")) %>%
+  group_by(database) %>%
+  summarize(`Full Length` = round(mean(both_fmeasure),3)) %>%
+  merge(., db_key, by = "database") %>%
+  select(-database)
+
+blca_spanning <- full_results_df %>%
+  filter(method == "BLCA",
+         region_type == "Spanning",
+         !database %in% c("gg2_2022", "silva_.1")) %>%
+  group_by(database) %>%
+  summarize(`Spanning (mean)` = round(mean(both_fmeasure),3)) %>%
+  merge(., db_key, by = "database") %>%
+  select(-database)
+
+blca_single <- full_results_df %>%
+  filter(method == "BLCA",
+         region_type == "Single",
+         !database %in% c("gg2_2022", "silva_.1")) %>%
+  group_by(database) %>%
+  summarize(`Single (mean)` = round(mean(both_fmeasure),3)) %>%
+  merge(., db_key, by = "database") %>%
+  select(-database)
+
+
+blca_df <- merge(blca_full, blca_spanning, by = "clean_db") %>%
+  merge(., blca_single, by = "clean_db") %>%
+  dplyr::rename("Database" = "clean_db") %>%
+  mutate(Classifier = "BLCA") %>%
+  select(Classifier, everything())
+
+
+##################################################################### NB
+
+nb_full <- full_results_df %>%
+  filter(method == "NB",
+         region_type == "Full",
+         !database %in% c("gg2_2022", "silva_.1")) %>%
+  group_by(database) %>%
+  summarize(`Full Length` = round(mean(both_fmeasure),3)) %>%
+  merge(., db_key, by = "database") %>%
+  select(-database)
+
+nb_spanning <- full_results_df %>%
+  filter(method == "NB",
+         region_type == "Spanning",
+         !database %in% c("gg2_2022", "silva_.1")) %>%
+  group_by(database) %>%
+  summarize(`Spanning (mean)` = round(mean(both_fmeasure),3)) %>%
+  merge(., db_key, by = "database") %>%
+  select(-database)
+
+nb_single <- full_results_df %>%
+  filter(method == "NB",
+         region_type == "Single",
+         !database %in% c("gg2_2022", "silva_.1")) %>%
+  group_by(database) %>%
+  summarize(`Single (mean)` = round(mean(both_fmeasure),3)) %>%
+  merge(., db_key, by = "database") %>%
+  select(-database)
+
+
+nb_df <- merge(nb_full, nb_spanning, by = "clean_db") %>%
+  merge(., nb_single, by = "clean_db") %>%
+  dplyr::rename("Database" = "clean_db") %>%
+  mutate(Classifier = "NB") %>%
+  select(Classifier, everything())
+
+
+table1 <- bind_rows(blca_df, nb_df)
+
+table1 %>% gt() %>%
+  tab_header(title = md("**Table 1.** F-measures for Classification Schemes with Updated Databases"))
+
+```
+
+## Figure 2 
+
+Finally, we generate Figure 2.
+
+```{r}
+apply_synonym_matching <- function(df) {
+  df %>%
+    mutate(
+      Assigned_Genus = Genus,  # keep original genus name 
+      Assigned_Species = Species,  # keep original species name 
+      Synonyms = True_Synonyms,  # store the true synonym list
+
+      # split synonym strings into lists, or make empty if NA
+      genus_syn_list = lapply(syn_true_genus, function(x) {
+        if (is.na(x)) character(0) else unlist(strsplit(x, ";\\s*"))
+      }),
+      species_syn_list = lapply(syn_true_species, function(x) {
+        if (is.na(x)) character(0) else unlist(strsplit(x, ";\\s*"))
+      })
+    ) %>%
+    rowwise() %>%  # need to do this row by row since we're checking lists
+    mutate(
+      # check if assigned genus matches either the "true" genus or any synonyms
+      genus_matched = if (!is.na(Assigned_Genus)) {
+        (Assigned_Genus == True_Genus) || (Assigned_Genus %in% genus_syn_list)
+      } else {
+        FALSE  # if it's NA just say no
+      },
+      # do the same for species
+      species_matched = if (!is.na(Assigned_Species)) {
+        (Assigned_Species == True_Species) || (Assigned_Species %in% species_syn_list)
+      } else { FALSE
+      },
+      # update final names only if they matched
+      Final_Genus = ifelse(genus_matched,   True_Genus,   Assigned_Genus),
+      Final_Species = ifelse(species_matched, True_Species, Assigned_Species)
+    ) %>%
+    ungroup() %>%  # done with rowwise, go back to normal
+    select(  # keep only the important columns
+      Accession, 
+      Assigned_Genus,
+      Assigned_Species,
+      True_Genus,
+      True_Species,
+      Synonyms,
+      syn_true_genus,
+      syn_true_species,
+      Final_Genus,
+      Final_Species,
+      genus_matched,
+      species_matched
+    )
+}
+```
+
+
+```{r}
+get_long_df <- function(matched_list, db_label, classifier_label) {
+  imap_dfr(matched_list, ~{
+    df <- .x  # the dataframe we're working on
+    region_name <- .y  # name of the region, like "V1-V3"
+    df %>%
+      # pick only the important columns for output
+      select(True_Genus, True_Species, genus_matched, species_matched) %>%
+      # add metadata so we know which dataset/classifier this came from
+      mutate(
+        Database = db_label,
+        Classifier = classifier_label,
+        variable_region = region_name
+      ) %>%
+      # rename things to be clearer
+      rename(
+        Genus = True_Genus,
+        Species = True_Species,
+        Genus_match = genus_matched,
+        Species_match = species_matched
+      )
+  })
+}
+```
+
+
+```{r}
+df_list_matched <- lapply(df_list, function(sublist) {
+  lapply(sublist, apply_synonym_matching)
+})
+
+df <- (df_list_matched[["gg2_2024.09_naiveB"]][["Full_Length"]])
+df$Accession <- NULL
+df$Assigned_Species <- NULL
+df$Assigned_Genus <- NULL
+df_genera <- df
+
+head(df)
+```
+
+```{r}
+df_long_list <- list(
+  silva_138_1_blca_long = get_long_df(df_list_matched$silva_138.1_blca, "SILVA 138.1", "BLCA"),
+  silva_138_1_naiveB_long = get_long_df(df_list_matched$silva_138.1_naiveB, "SILVA 138.1", "Naive Bayes"),
+  
+  silva_138_2_blca_long = get_long_df(df_list_matched$silva_138.2_blca, "SILVA 138.2", "BLCA"),
+  silva_138_2_naiveB_long = get_long_df(df_list_matched$silva_138.2_naiveB, "SILVA 138.2", "Naive Bayes"),
+  
+  ncbi_blca_long = get_long_df(df_list_matched$ncbi_blca, "NCBI", "BLCA"),
+  ncbi_naiveB_long = get_long_df(df_list_matched$ncbi_naiveB, "NCBI", "Naive Bayes"),
+  
+  gg2_2022_10_blca_long = get_long_df(df_list_matched$gg2_2022.10_blca, "GG2_2022.10", "BLCA"),
+  gg2_2022_10_naiveB_long = get_long_df(df_list_matched$gg2_2022.10_naiveB, "GG2_2022.10", "Naive Bayes"),
+  
+  gg2_2024_09_blca_long = get_long_df(df_list_matched$gg2_2024.09_blca, "GG2_2024.09", "BLCA"),
+  gg2_2024_09_naiveB_long = get_long_df(df_list_matched$gg2_2024.09_naiveB, "GG2_2024.09", "Naive Bayes")
+)
+```
+
+
+```{r}
+all_long_df <- bind_rows(df_long_list, .id = "source")
+```
+
+
+
+```{r}
+genera_of_interest <- c("Lactobacillus", "Aerococcus", "Actinomyces", "Bifidobacterium", "Streptococcus","Staphylococcus", "Corynebacterium" )
+
+db_data <- all_long_df %>%
+  filter(
+    Database %in% c("SILVA 138.2", "GG2_2024.09", "NCBI"),
+    variable_region != "V4_ref_V4"
+  ) %>%
+  mutate(
+    variable_region = factor(variable_region) %>%
+      fct_relevel("Full_Length", "V1-V3", "V3", "V3-V4", "V4", "V4-V6", "V6"),
+    # Replace NA with "Other" in Genus_Group
+    Genus_Group = ifelse(Genus %in% genera_of_interest, Genus, "Other"),
+    Genus_Group = factor(Genus_Group, levels = c(genera_of_interest, "Other"))
+  ) %>%
+  group_by(Genus, Species, variable_region, Database, Classifier, Genus_Group) %>%
+  summarize(Detected = any(Species_match, na.rm = TRUE)) %>%
+  pivot_wider(names_from = Classifier, values_from = Detected) %>%
+  mutate(
+    Classifier_Result = case_when(
+      `BLCA` & `Naive Bayes` ~ "Both",
+      `BLCA` ~ "BLCA",
+      `Naive Bayes` ~ "Naive Bayes", 
+      TRUE ~ "None"
+    ),
+    G_Species = paste0(substr(Genus, 1, 1), ". ", Species)
+  )
+```
+
+
+```{r fig.height=19, fig.width=10}
+
+db_data <- db_data %>%
+  mutate(variable_region = recode(variable_region, "Full_Length" = "Full Length"))
+
+classifier_colors <- c(
+  "None" = "grey80",   
+  "BLCA" = "#FFD700",       
+  "Naive Bayes" = "#0072B2",  
+  "Both" = "#009E73"       
+)
+
+# Create the plot with modified colors
+species_plot <- ggplot(db_data, aes(x = variable_region, y = G_Species, color = Classifier_Result)) +
+  geom_point(size = 3.5, alpha = 0.8) +
+  facet_grid(Genus_Group ~ Database, scales = "free_y", space = "free_y") +
+  scale_color_manual(values = classifier_colors) +  # Apply new colors
+  labs(
+    title = "Species Identification by Genus, Database, and Classifier",
+    x = "16S Variable Region",
+    y = "Species (Genus Abbreviated)",
+    color = "Classifier Agreement"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 22, face = "bold", hjust = 0.5, margin = margin(b = 15)),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12, face = "bold"),
+    axis.text.y = element_text(face = "italic", size = 13),
+    strip.text.y = element_text(angle = 0, size = 14, face = "bold", margin = margin(r = 12)),
+    strip.text.x = element_text(size = 12, face = "bold"),
+    legend.position = "top",
+    legend.text = element_text(size = 12),
+    legend.title = element_text(size = 12, face = "bold"),
+    panel.spacing = unit(1.5, "lines"),
+    plot.margin = margin(1, 1, 1, 2, "cm")
+  )
+
+species_plot
+```

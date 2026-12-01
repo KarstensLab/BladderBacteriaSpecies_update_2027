@@ -1,0 +1,214 @@
+---
+title: "metric functions"
+author: "Benjamin Lamp"
+date: "2024-08-12"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(here)
+```
+
+## fn for Calculating Precision, Recall and F-measure
+
+This function requires column names in your tax table to contain '`Genus` and `Species`' as predicted outcomes and '`True_Genus` and `True_Species`' as known outcomes.\
+To account for synonyms, `True_Synonyms` `syn_true_genus` and `syn_true_species` must be present in the dataframe. Multiple synonyms can be present in each cell, but they need to be separated by a semicolon and a space.\
+Call the function using `calculate_metrics(Taxonomy_table)` to retrieve Precision, Recall and F-measure statistics for Genus, Species, and combined Genus+Species taxonomic assignment.\
+\
+Example for genus -\
+True Positives (genus_tp): Count how many times the predicted genus matches the true genus and neither is missing.\
+- `df$Genus == df$True_Genus`: This checks if the predicted genus matches the true genus for each row.\
+- `!is.na(df$Genus) & !is.na(df$True_Genus)`: This makes sure that both the predicted and true genus values are not missing.\
+- `sum(..., na.rm = TRUE)`: Count the number of `TRUE` values.\
+\
+False Positives (genus_fp): Count how many times the predicted genus does not match the true genus and the predicted genus is not missing.\
+- `df$Genus != df$True_Genus`: This checks if the predicted genus does not match the true genus for each row.\
+- `!is.na(df$Genus)`: This makes sure that the predicted genus is not missing.\
+- `sum(..., na.rm = TRUE)`: Count the number of `TRUE` values\
+\
+False Negatives (genus_fn): Count how many times the predicted genus is missing, but the true genus is not missing.\
+- `is.na(df$Genus)`: This checks if the predicted genus is missing for each row.\
+- `!is.na(df$True_Genus)`: This makes sure that the true genus is not missing.\
+- `sum(..., na.rm = TRUE)`: Counts the number of `TRUE` values,
+
+### Synonym Functions for Handling False Positives
+
+The synonym functions `check_genus_match` and `check_species_match` are used to account for synonyms in the taxonomic assignments. These functions increase matching accuracy by including possible synonyms for the true genus and species, which reduces false false positives.\
+
+`check_genus_match()`:\
+Checks if the predicted genus matches the true genus directly.\
+If not, checks if the predicted genus is listed among the synonyms of the true genus.\
+`check_species_match()`:\
+Checks if the predicted species matches the true species directly.\
+If not, checks if the predicted species is listed among the synonyms of the true species.\
+
+```{r PRF fn}
+calculate_metrics <- function(df) {
+  # Function to calculate precision, recall, and F-measure for a given TP, FP, and FN
+  calculate_prf <- function(tp, fp, fn) {
+    precision <- ifelse((tp + fp) > 0, tp / (tp + fp), NA)
+    recall <- ifelse((tp + fn) > 0, tp / (tp + fn), NA)
+    fmeasure <- ifelse((precision + recall) > 0, 2 * ((precision * recall) / (precision + recall)), NA)
+    return(list(precision = precision, recall = recall, fmeasure = fmeasure))
+  }
+  
+  # Convert syn_true_genus and syn_true_species to character if they are not already
+  df$syn_true_genus <- as.character(df$syn_true_genus)
+  df$syn_true_species <- as.character(df$syn_true_species)
+  
+  # Define a function to check for genus matches including synonyms
+  check_genus_match <- function(genus, true_genus, syn_true_genus) {
+    if (is.na(genus)) return(FALSE)
+    if (genus == true_genus) return(TRUE)
+    if (!is.na(syn_true_genus)) {
+      synonyms_list <- unlist(strsplit(syn_true_genus, "; "))
+      return(genus %in% synonyms_list)
+    }
+    return(FALSE)
+  }
+  
+  # Define a function to check for species matches including synonyms
+  check_species_match <- function(species, true_species, syn_true_species) {
+    if (is.na(species)) return(FALSE)
+    if (species == true_species) return(TRUE)
+    if (!is.na(syn_true_species)) {
+      synonyms_list <- unlist(strsplit(syn_true_species, "; "))
+      return(species %in% synonyms_list)
+    }
+    return(FALSE)
+  }
+  
+  # Calculate true positives, false positives, and false negatives for genus
+  genus_tp <- sum(mapply(check_genus_match, df$Genus, df$True_Genus, df$syn_true_genus) & !is.na(df$Genus) & !is.na(df$True_Genus), na.rm = TRUE)
+  genus_fp <- sum(!mapply(check_genus_match, df$Genus, df$True_Genus, df$syn_true_genus) & !is.na(df$Genus), na.rm = TRUE)
+  genus_fn <- sum(is.na(df$Genus) & !is.na(df$True_Genus), na.rm = TRUE)
+  
+  # Calculate true positives, false positives, and false negatives for species
+  species_tp <- sum(mapply(check_species_match, df$Species, df$True_Species, df$syn_true_species) & !is.na(df$Species) & !is.na(df$True_Species), na.rm = TRUE)
+  species_fp <- sum(!mapply(check_species_match, df$Species, df$True_Species, df$syn_true_species) & !is.na(df$Species), na.rm = TRUE)
+  species_fn <- sum(is.na(df$Species) & !is.na(df$True_Species), na.rm = TRUE)
+  
+  # Calculate true positives, false positives, and false negatives for both genus and species
+  both_tp <- sum(mapply(check_genus_match, df$Genus, df$True_Genus, df$syn_true_genus) & 
+                   mapply(check_species_match, df$Species, df$True_Species, df$syn_true_species) & 
+                   !is.na(df$Genus) & !is.na(df$Species) & !is.na(df$True_Genus) & !is.na(df$True_Species), na.rm = TRUE)
+  both_fp <- sum((!mapply(check_genus_match, df$Genus, df$True_Genus, df$syn_true_genus) | 
+                    !mapply(check_species_match, df$Species, df$True_Species, df$syn_true_species)) & 
+                   !is.na(df$Genus) & !is.na(df$Species), na.rm = TRUE)
+  both_fn <- sum((is.na(df$Genus) | is.na(df$Species)) & 
+                   !is.na(df$True_Genus) & !is.na(df$True_Species), na.rm = TRUE)
+
+  # Calculate metrics for genus, species, and both
+  genus_metrics <- calculate_prf(genus_tp, genus_fp, genus_fn)
+  species_metrics <- calculate_prf(species_tp, species_fp, species_fn)
+  both_metrics <- calculate_prf(both_tp, both_fp, both_fn)
+  
+  # Combine all metrics into a single list
+  return(list(
+    genus_precision = genus_metrics$precision,
+    genus_recall = genus_metrics$recall,
+    genus_fmeasure = genus_metrics$fmeasure,
+    species_precision = species_metrics$precision,
+    species_recall = species_metrics$recall,
+    species_fmeasure = species_metrics$fmeasure,
+    both_precision = both_metrics$precision,
+    both_recall = both_metrics$recall,
+    both_fmeasure = both_metrics$fmeasure
+  ))
+}
+
+
+```
+
+```{r}
+calculate_average_metrics <- function(metric_list) {
+  # Initialize lists to store the metrics for each category
+  metrics <- list(
+    genus = list(precision = c(), recall = c(), fmeasure = c()),
+    species = list(precision = c(), recall = c(), fmeasure = c()),
+    both = list(precision = c(), recall = c(), fmeasure = c())
+  )
+
+  # Loop through each variable region to extract metrics for all categories
+  for (region in names(metric_list)) {
+    metrics$genus$precision <- c(metrics$genus$precision, metric_list[[region]]$genus_precision)
+    metrics$genus$recall <- c(metrics$genus$recall, metric_list[[region]]$genus_recall)
+    metrics$genus$fmeasure <- c(metrics$genus$fmeasure, metric_list[[region]]$genus_fmeasure)
+
+    metrics$species$precision <- c(metrics$species$precision, metric_list[[region]]$species_precision)
+    metrics$species$recall <- c(metrics$species$recall, metric_list[[region]]$species_recall)
+    metrics$species$fmeasure <- c(metrics$species$fmeasure, metric_list[[region]]$species_fmeasure)
+
+    metrics$both$precision <- c(metrics$both$precision, metric_list[[region]]$both_precision)
+    metrics$both$recall <- c(metrics$both$recall, metric_list[[region]]$both_recall)
+    metrics$both$fmeasure <- c(metrics$both$fmeasure, metric_list[[region]]$both_fmeasure)
+  }
+
+  # Calculate the average, SD, and CV for each metric in each category
+  statistics <- list()
+  for (category in names(metrics)) {
+    statistics[[category]] <- list(
+      avg_precision = mean(metrics[[category]]$precision),
+      sd_precision = sd(metrics[[category]]$precision),
+      cv_precision = sd(metrics[[category]]$precision) / mean(metrics[[category]]$precision),
+      avg_recall = mean(metrics[[category]]$recall),
+      sd_recall = sd(metrics[[category]]$recall),
+      cv_recall = sd(metrics[[category]]$recall) / mean(metrics[[category]]$recall),
+      avg_fmeasure = mean(metrics[[category]]$fmeasure),
+      sd_fmeasure = sd(metrics[[category]]$fmeasure),
+      cv_fmeasure = sd(metrics[[category]]$fmeasure) / mean(metrics[[category]]$fmeasure)
+    )
+  }
+
+  return(statistics)
+}
+```
+
+## fn Calculate Species/NA
+
+This metric is kinda an artifact. In reality, recall, precision, fmeasure are better ways of evaluating the algos, but this is good to see the preportion of false negatives (NAs) present.
+
+```{r Specis Ratio}
+# Function to calculate the percentage of identified species
+species_ratio <- function(taxa_df) {
+  # Get the total number of rows in the data frame
+  total_rows <- nrow(taxa_df)
+  
+  # Calculate the number of non-NA entries in the Species column
+  non_na_species <- sum(!is.na(taxa_df$Species))
+  
+  # Calculate the ratio and multiply by 100 to convert it to a percentage
+  ratio_percentage <- (non_na_species / total_rows) * 100
+  
+  # Return the result as an fstring
+  return(sprintf("%.2f%% of taxa were identified to species level.", ratio_percentage))
+}
+```
+
+```{r, echo=F}
+# Purpose: Extracts and structures precision, recall, and F-measure metrics for specufued taxonomic levels from a list of metric results.
+extract_metrics <- function(taxa_metrics, metric_type, method_name) {
+  data.frame(
+    method = method_name,
+    variable_region = names(taxa_metrics),
+    precision = sapply(taxa_metrics, function(x) x[[paste0(metric_type, "_precision")]]),
+    recall = sapply(taxa_metrics, function(x) x[[paste0(metric_type, "_recall")]]),
+    fmeasure = sapply(taxa_metrics, function(x) x[[paste0(metric_type, "_fmeasure")]])
+  )
+}
+```
+
+```{r}
+
+x <- ls()
+x <- x[!x %in% c("species_ratio", "calculate_metrics", "extract_metrics", "calculate_average_metrics")]
+rm(list = x)
+rm(x)
+
+save.image(here('metric_functions.RData'))
+
+```
